@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MBLD Scramble Display</title>
+  <script src="https://cdn.cubing.net/v0/js/scramble-display" type="module"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background: #f3f4f6;
+      color: #111827;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 32px 16px;
+    }
+    h1 { margin: 0 0 24px; font-size: 1.6rem; }
+    .hidden { display: none !important; }
+
+    #upload-section {
+      width: 100%;
+      max-width: 560px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 16px;
+    }
+    #drop-zone {
+      width: 100%;
+      border: 2px dashed #9ca3af;
+      border-radius: 12px;
+      background: #fff;
+      padding: 40px 20px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color .15s, background .15s;
+    }
+    #drop-zone.dragover { border-color: #2563eb; background: #eff6ff; }
+    #drop-zone p { margin: 6px 0; }
+    #file-name { font-weight: 600; color: #2563eb; word-break: break-all; }
+    #error { color: #dc2626; }
+
+    button {
+      font-size: 1rem;
+      padding: 10px 20px;
+      border: none;
+      border-radius: 8px;
+      background: #2563eb;
+      color: #fff;
+      cursor: pointer;
+    }
+    button:hover:not(:disabled) { background: #1d4ed8; }
+    button:disabled { background: #9ca3af; cursor: not-allowed; }
+    button.secondary { background: #4b5563; }
+    button.secondary:hover:not(:disabled) { background: #374151; }
+
+    #display-section {
+      width: 100%;
+      max-width: 1100px;
+      background: #fff;
+      border-radius: 12px;
+      box-shadow: 0 2px 10px rgba(0,0,0,.08);
+      overflow: hidden;
+    }
+    #display-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      padding: 14px 20px;
+      background: #1f2937;
+      color: #fff;
+      min-height: 56px;
+    }
+    #event-info, #file-info { display: flex; gap: 20px; font-size: 1.1rem; font-weight: 600; }
+    #counter { font-variant-numeric: tabular-nums; }
+    #per-page-label { display: flex; align-items: center; gap: 8px; font-size: .95rem; white-space: nowrap; }
+    #per-page {
+      font-size: .95rem;
+      padding: 4px 8px;
+      border-radius: 6px;
+      border: 1px solid #4b5563;
+      background: #374151;
+      color: #fff;
+    }
+    #scramble-list { min-height: 320px; }
+    .scramble-row {
+      display: flex;
+      align-items: center;
+      gap: 32px;
+      padding: 32px;
+    }
+    .scramble-row + .scramble-row { border-top: 1px solid #e5e7eb; }
+    .scramble-text {
+      flex: 1;
+      font-family: "Consolas", "Courier New", monospace;
+      font-size: 2rem;
+      line-height: 1.5;
+      word-spacing: .3em;
+    }
+    .scramble-image { flex: 0 0 auto; width: 360px; }
+    .scramble-image scramble-display { width: 100%; height: 270px; }
+    #scramble-list.compact .scramble-row { padding: 16px 32px; }
+    #scramble-list.compact .scramble-text { font-size: 1.5rem; }
+    #scramble-list.compact .scramble-image { width: 240px; }
+    #scramble-list.compact .scramble-image scramble-display { height: 180px; }
+    #display-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding: 14px 20px;
+      border-top: 1px solid #e5e7eb;
+      color: #6b7280;
+    }
+    @media (max-width: 760px) {
+      .scramble-row { flex-direction: column; }
+      .scramble-image, #scramble-list.compact .scramble-image { width: 100%; }
+      .scramble-text, #scramble-list.compact .scramble-text { font-size: 1.4rem; }
+    }
+  </style>
+</head>
+<body>
+  <h1>3x3x3 Multi-Blind Scramble Display</h1>
+
+  <section id="upload-section">
+    <div id="drop-zone" tabindex="0">
+      <p><strong>Drag &amp; drop</strong> a scramble .txt file here</p>
+      <p>or click to browse</p>
+      <p id="file-name"></p>
+      <input type="file" id="file-input" accept=".txt,text/plain" hidden>
+    </div>
+    <p id="error" class="hidden"></p>
+    <button id="show-btn" disabled>Display Scrambles</button>
+  </section>
+
+  <section id="display-section" class="hidden">
+    <div id="display-header">
+      <div id="event-info">
+        <span id="file-info"></span>
+        <span id="counter"></span>
+      </div>
+      <label id="per-page-label">
+        Scrambles per view
+        <select id="per-page">
+          <option value="1" selected>1</option>
+          <option value="2">2</option>
+          <option value="3">3</option>
+          <option value="4">4</option>
+          <option value="5">5</option>
+        </select>
+      </label>
+    </div>
+    <div id="scramble-list"></div>
+    <div id="display-footer">
+      <button id="prev-btn" class="secondary">&larr; Previous</button>
+      <span>Press <kbd>Space</kbd> for next <span id="next-hint">scramble</span></span>
+      <div style="display:flex; gap:12px;">
+        <button id="change-btn" class="secondary">Load another file</button>
+        <button id="next-btn">Next &rarr;</button>
+      </div>
+    </div>
+  </section>
+
+  <script>
+    const dropZone = document.getElementById('drop-zone');
+    const fileInput = document.getElementById('file-input');
+    const fileNameEl = document.getElementById('file-name');
+    const errorEl = document.getElementById('error');
+    const showBtn = document.getElementById('show-btn');
+    const uploadSection = document.getElementById('upload-section');
+    const displaySection = document.getElementById('display-section');
+    const eventInfoEl = document.getElementById('file-info');
+    const counterEl = document.getElementById('counter');
+    const scrambleListEl = document.getElementById('scramble-list');
+    const perPageSelect = document.getElementById('per-page');
+    const nextHintEl = document.getElementById('next-hint');
+    const prevBtn = document.getElementById('prev-btn');
+    const nextBtn = document.getElementById('next-btn');
+    const changeBtn = document.getElementById('change-btn');
+
+    const STORAGE_KEY = 'mbld-scramble-display:v1';
+    const MAX_FILE_BYTES = 1024 * 1024;
+    const MAX_PER_PAGE = 5;
+
+    let scrambles = [];
+    let perPage = 1;
+    let fileInfo = {};
+    let fileName = '';
+    let index = 0;
+    let loadToken = 0;
+
+    // Persist state in the browser so a refresh/tab close doesn't lose progress
+    // (static hosting on Vercel has no server-side memory).
+    const storage = (() => {
+      try {
+        const testKey = STORAGE_KEY + ':test';
+        localStorage.setItem(testKey, '1');
+        localStorage.removeItem(testKey);
+        return localStorage;
+      } catch {
+        return null;
+      }
+    })();
+
+    function saveState() {
+      if (!storage) return;
+      const state = {
+        fileName,
+        fileInfo,
+        scrambles,
+        index,
+        perPage,
+        view: displaySection.classList.contains('hidden') ? 'upload' : 'display',
+      };
+      try {
+        storage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch {
+        // Quota exceeded or storage disabled; app keeps working in memory only.
+      }
+    }
+
+    function loadState() {
+      if (!storage) return null;
+      try {
+        const state = JSON.parse(storage.getItem(STORAGE_KEY));
+        if (!state || !Array.isArray(state.scrambles) || state.scrambles.length === 0) return null;
+        if (!state.scrambles.every(s => typeof s === 'string')) return null;
+        return state;
+      } catch {
+        storage.removeItem(STORAGE_KEY);
+        return null;
+      }
+    }
+
+    function parseFileName(name) {
+      const info = {};
+      const round = name.match(/Round\s*(\d+)/i);
+      const set = name.match(/Set\s*([A-Za-z0-9]+)/i);
+      const attempt = name.match(/Attempt\s*(\d+)/i);
+      if (round) info.round = round[1];
+      if (set) info.set = set[1];
+      if (attempt) info.attempt = attempt[1];
+      return info;
+    }
+
+    function parseScrambles(text) {
+      return text
+        .split(/\r?\n/)
+        .map(line => line.trim().replace(/^\d+[.)]\s*/, ''))
+        .filter(line => line.length > 0);
+    }
+
+    function showError(msg) {
+      errorEl.textContent = msg;
+      errorEl.classList.toggle('hidden', !msg);
+    }
+
+    function handleFile(file) {
+      if (!file) return;
+      showError('');
+      if (!file.name.toLowerCase().endsWith('.txt')) {
+        showError('Please select a .txt file.');
+        showBtn.disabled = true;
+        return;
+      }
+      if (file.size > MAX_FILE_BYTES) {
+        showError('File is too large (max 1 MB).');
+        showBtn.disabled = true;
+        return;
+      }
+      // Ignore results from an older read if another file was picked meanwhile
+      const token = ++loadToken;
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (token !== loadToken) return;
+        const parsed = parseScrambles(reader.result);
+        if (parsed.length === 0) {
+          showError('No scrambles found in the file.');
+          showBtn.disabled = true;
+          return;
+        }
+        scrambles = parsed;
+        fileName = file.name;
+        fileInfo = parseFileName(file.name);
+        index = 0;
+        fileNameEl.textContent = `${file.name} (${parsed.length} scrambles)`;
+        showBtn.disabled = false;
+        saveState();
+      };
+      reader.onerror = () => {
+        if (token === loadToken) showError('Could not read the file.');
+      };
+      reader.readAsText(file);
+    }
+
+    dropZone.addEventListener('click', () => fileInput.click());
+    dropZone.addEventListener('keydown', e => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileInput.click(); }
+    });
+    fileInput.addEventListener('change', () => handleFile(fileInput.files[0]));
+    ['dragenter', 'dragover'].forEach(evt => dropZone.addEventListener(evt, e => {
+      e.preventDefault();
+      dropZone.classList.add('dragover');
+    }));
+    ['dragleave', 'drop'].forEach(evt => dropZone.addEventListener(evt, e => {
+      e.preventDefault();
+      dropZone.classList.remove('dragover');
+    }));
+    dropZone.addEventListener('drop', e => handleFile(e.dataTransfer.files[0]));
+    // Avoid the browser opening the file if dropped outside the zone
+    window.addEventListener('dragover', e => e.preventDefault());
+    window.addEventListener('drop', e => e.preventDefault());
+
+    function renderHeader() {
+      const parts = [];
+      if (fileInfo.round) parts.push(`Round ${fileInfo.round}`);
+      if (fileInfo.set) parts.push(`Set ${fileInfo.set}`);
+      if (fileInfo.attempt) parts.push(`Attempt ${fileInfo.attempt}`);
+      eventInfoEl.innerHTML = '';
+      parts.forEach(p => {
+        const span = document.createElement('span');
+        span.textContent = p;
+        eventInfoEl.appendChild(span);
+      });
+    }
+
+    // Rows are created once and reused so the scramble images aren't rebuilt on every step
+    const rows = [];
+    function getRow(i) {
+      if (!rows[i]) {
+        const row = document.createElement('div');
+        row.className = 'scramble-row';
+        const text = document.createElement('div');
+        text.className = 'scramble-text';
+        const imageWrap = document.createElement('div');
+        imageWrap.className = 'scramble-image';
+        const view = document.createElement('scramble-display');
+        view.setAttribute('event', '333');
+        imageWrap.appendChild(view);
+        row.append(text, imageWrap);
+        rows[i] = { row, text, view };
+      }
+      return rows[i];
+    }
+
+    function render() {
+      const end = Math.min(index + perPage, scrambles.length);
+      const visible = scrambles.slice(index, end);
+
+      scrambleListEl.classList.toggle('compact', perPage > 1);
+      visible.forEach((scramble, i) => {
+        const { row, text, view } = getRow(i);
+        text.textContent = scramble;
+        if (view.getAttribute('scramble') !== scramble) view.setAttribute('scramble', scramble);
+        if (row.parentNode !== scrambleListEl) scrambleListEl.appendChild(row);
+      });
+      for (let i = visible.length; i < rows.length; i++) rows[i].row.remove();
+
+      counterEl.textContent = visible.length > 1
+        ? `Scrambles ${index + 1}–${end} / ${scrambles.length}`
+        : `Scramble ${index + 1} / ${scrambles.length}`;
+      nextHintEl.textContent = perPage > 1 ? `${perPage} scrambles` : 'scramble';
+      prevBtn.disabled = index === 0;
+      nextBtn.disabled = end >= scrambles.length;
+    }
+
+    function go(direction) {
+      const next = index + direction * perPage;
+      if (direction > 0 && next >= scrambles.length) return;
+      if (direction < 0 && index === 0) return;
+      index = Math.max(next, 0);
+      render();
+      saveState();
+    }
+
+    function setPerPage(value) {
+      const n = Number.parseInt(value, 10);
+      perPage = n >= 1 && n <= MAX_PER_PAGE ? n : 1;
+      perPageSelect.value = String(perPage);
+    }
+
+    perPageSelect.addEventListener('change', () => {
+      setPerPage(perPageSelect.value);
+      perPageSelect.blur();
+      render();
+      saveState();
+    });
+
+    function showDisplay() {
+      renderHeader();
+      render();
+      uploadSection.classList.add('hidden');
+      displaySection.classList.remove('hidden');
+      showBtn.blur();
+    }
+
+    showBtn.addEventListener('click', () => {
+      index = 0;
+      showDisplay();
+      saveState();
+    });
+
+    prevBtn.addEventListener('click', () => go(-1));
+    nextBtn.addEventListener('click', () => go(1));
+    changeBtn.addEventListener('click', () => {
+      displaySection.classList.add('hidden');
+      uploadSection.classList.remove('hidden');
+      fileInput.value = '';
+      saveState();
+    });
+
+    (function restore() {
+      const state = loadState();
+      if (!state) return;
+      scrambles = state.scrambles;
+      fileName = typeof state.fileName === 'string' ? state.fileName : '';
+      fileInfo = parseFileName(fileName);
+      const savedIndex = Number.isInteger(state.index) ? state.index : 0;
+      index = Math.min(Math.max(savedIndex, 0), scrambles.length - 1);
+      setPerPage(state.perPage);
+      fileNameEl.textContent = `${fileName} (${scrambles.length} scrambles)`;
+      showBtn.disabled = false;
+      if (state.view === 'display') showDisplay();
+    })();
+
+    document.addEventListener('keydown', e => {
+      if (displaySection.classList.contains('hidden')) return;
+      // Let arrow keys etc. work normally inside the dropdown
+      if (e.target === perPageSelect && e.code !== 'Space') return;
+      if (e.code === 'Space') {
+        // Prevent space from also "clicking" a focused button or scrolling
+        e.preventDefault();
+        go(1);
+      } else if (e.key === 'ArrowRight') {
+        go(1);
+      } else if (e.key === 'ArrowLeft' || e.key === 'Backspace') {
+        go(-1);
+      }
+    });
+  </script>
+</body>
+</html>
