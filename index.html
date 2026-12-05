@@ -186,6 +186,8 @@
     const STORAGE_KEY = 'mbld-scramble-display:v1';
     const MAX_FILE_BYTES = 1024 * 1024;
     const MAX_PER_PAGE = 5;
+    // Saved file is discarded after this much time without use
+    const STATE_TTL_MS = 2 * 60 * 60 * 1000;
 
     let scrambles = [];
     let perPage = 1;
@@ -216,6 +218,7 @@
         index,
         perPage,
         view: displaySection.classList.contains('hidden') ? 'upload' : 'display',
+        savedAt: Date.now(),
       };
       try {
         storage.setItem(STORAGE_KEY, JSON.stringify(state));
@@ -230,6 +233,11 @@
         const state = JSON.parse(storage.getItem(STORAGE_KEY));
         if (!state || !Array.isArray(state.scrambles) || state.scrambles.length === 0) return null;
         if (!state.scrambles.every(s => typeof s === 'string')) return null;
+        // States saved before expiry existed have no timestamp and are treated as expired
+        if (!Number.isFinite(state.savedAt) || Date.now() - state.savedAt > STATE_TTL_MS) {
+          storage.removeItem(STORAGE_KEY);
+          return null;
+        }
         return state;
       } catch {
         storage.removeItem(STORAGE_KEY);
